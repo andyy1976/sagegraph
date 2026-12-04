@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import fs from 'fs';
 
 import * as apiRoutes from './routes/api.js';
 
@@ -22,8 +22,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// 静态文件服务
-app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')));
+// 静态文件服务：生产构建产物优先，public 作为补充
+const ROOT_DIR = process.cwd();
+app.use(express.static(path.join(ROOT_DIR, 'dist')));
+app.use(express.static(path.join(ROOT_DIR, 'public')));
 
 // API 路由
 console.log('[SageGraph] 注册路由:');
@@ -46,9 +48,11 @@ app.get('/api/process/list', apiRoutes.handleProcessList);
 console.log('  GET  /api/process/detail');
 app.get('/api/process/detail', apiRoutes.handleProcessDetail);
 
-// 根路径重定向到前端
+// 根路径返回前端（生产用 dist，开发时回落到源码 index.html）
 app.get('/', (req, res) => {
-  res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'));
+  const built = path.join(ROOT_DIR, 'dist', 'index.html');
+  const source = path.join(ROOT_DIR, 'apps', 'web', 'index.html');
+  res.sendFile(fs.existsSync(built) ? built : source);
 });
 
 // 404 处理

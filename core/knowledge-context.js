@@ -6,6 +6,7 @@
  */
 
 import pg from 'pg'
+import fs from 'fs'
 
 const { Pool } = pg
 const _em = (e) => String(e?.message || e || '').slice(0, 500)
@@ -31,6 +32,14 @@ function parseProps(v) {
   if (!v) return {}
   if (typeof v === 'object') return v
   try { return JSON.parse(v) || {} } catch { return {} }
+}
+
+let _snapshot = null
+function getSnapshot() {
+  if (!_snapshot) {
+    _snapshot = JSON.parse(fs.readFileSync(new URL('./snapshot.json', import.meta.url), 'utf8'))
+  }
+  return _snapshot
 }
 
 /**
@@ -103,8 +112,24 @@ async function knowledgeContext(opts = {}) {
     notes.push(...byProc.values())
     if (res.rows.length) sources.push('boss_process.kb_plm_param_instance')
   } catch (e) {
-    errors.push('参数区间查询失败: ' + _em(e))
-    console.warn('[SageGraph] 参数区间查询失败:', _em(e))
+    console.warn('[SageGraph] PG 参数查询失败，改用离线快照:', _em(e))
+    try {
+      const snap = getSnapshot()
+      const fromSnap = []
+      for (const [key, value] of Object.entries(snap.knowledge || {})) {
+        const hitKeyword = keywords.some((k) => key.includes(k) || k.includes(key))
+        const hitProc = (value.knowledgeNotes || []).some((n) => procs.includes(n.proc))
+        if (hitKeyword || hitProc || (!keywords.length && !procs.length && key === '淬火')) {
+          fromSnap.push(...(value.knowledgeNotes || []))
+        }
+      }
+      if (fromSnap.length) {
+        notes.push(...fromSnap.slice(0, limit))
+        sources.push('offline snapshot · boss_process')
+      }
+    } catch (e2) {
+      errors.push('参数区间查询失败: ' + _em(e2))
+    }
   }
 
   // ── ② 图谱引用：boss_graph.graph_nodes ──
@@ -138,8 +163,20 @@ async function knowledgeContext(opts = {}) {
     }
     if (res.rows.length) sources.push('boss_graph.graph_nodes')
   } catch (e) {
-    errors.push('图谱引用查询失败: ' + _em(e))
-    console.warn('[SageGraph] 图谱引用查询失败:', _em(e))
+    console.warn('[SageGraph] PG 图谱引用查询失败，改用离线快照:', _em(e))
+    try {
+      const snap = getSnapshot()
+      const nodes = snap.graph?.nodes || []
+      const matched = nodes.filter((n) =>
+        !keywords.length || keywords.some((k) => String(n.label).includes(k) || String(n.id).includes(k))
+      )
+      for (const n of matched.slice(0, Math.min(limit * 3, 30))) {
+        graphRefs.push({ node_id: n.id, kind: n.type, label: n.label, props: n.props || {} })
+      }
+      if (graphRefs.length) sources.push('offline snapshot · boss_graph')
+    } catch (e2) {
+      errors.push('图谱引用查询失败: ' + _em(e2))
+    }
   }
 
   return { knowledgeNotes: notes, graphRefs, source: sources, errors }
@@ -147,21 +184,26 @@ async function knowledgeContext(opts = {}) {
 
 /** 工序下拉选项：来自真实参数表的工序名，按数据量排序 */
 async function getProcessOptions(limit = 200) {
-  const res = await getPool().query(`
-    SELECT proc_name, COUNT(*)::int AS samples
-    FROM boss_process.kb_plm_param_instance
-    WHERE proc_name IS NOT NULL AND proc_name != ''
-    GROUP BY proc_name
-    ORDER BY samples DESC, proc_name
-    LIMIT $1
-  `, [Math.min(parseInt(limit, 10) || 200, 500)])
-  return res.rows.map((r) => ({
-    id: 'proc:' + r.proc_name,
-    name: r.proc_name,
-    label: r.proc_name,
-    samples: r.samples,
-    type: 'process',
-  }))
+  try {
+    const res = await getPool().query(`
+      SELECT proc_name, COUNT(*)::int AS samples
+      FROM boss_process.kb_plm_param_instance
+      WHERE proc_name IS NOT NULL AND proc_name != ''
+      GROUP BY proc_name
+      ORDER BY samples DESC, proc_name
+      LIMIT $1
+    `, [Math.min(parseInt(limit, 10) || 200, 500)])
+    return res.rows.map((r) => ({
+      id: 'proc:' + r.proc_name,
+      name: r.proc_name,
+      label: r.proc_name,
+      samples: r.samples,
+      type: 'process',
+    }))
+  } catch (e) {
+    console.warn('[SageGraph] PG 工序列表失败，改用离线快照:', _em(e))
+    return (getSnapshot().processes || []).slice(0, limit)
+  }
 }
 
 /** 安全 JSON 解析 */

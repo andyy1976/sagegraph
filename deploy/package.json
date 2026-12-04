@@ -1,0 +1,13 @@
+{
+  "name": "sagegraph-public-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SageGraph public demo — zero-dependency single-port HTTP service with a real-data snapshot",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

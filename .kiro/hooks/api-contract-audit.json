@@ -1,0 +1,11 @@
+{
+  "name": "api-contract-audit",
+  "trigger": {
+    "type": "postFileSave",
+    "filePattern": "apps/web/server/routes/api.js"
+  },
+  "action": {
+    "type": "agent",
+    "prompt": "检查刚刚修改的 API 路由：所有端点必须返回 { ok, data|stats, error? }；/api/graph/data 必须保留 nodes/edges/totalNodes/totalEdges 字段；不得把数据库口令或.stack 写进响应。"
+  }
+}

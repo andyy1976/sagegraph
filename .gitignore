@@ -1,5 +1,6 @@
-# 工作区记忆
+# 工作区记忆与发布器产物
 .workbuddy/
+.wbapp_*.genie
 
 # 依赖
 node_modules/

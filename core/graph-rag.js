@@ -6,6 +6,7 @@
  */
 
 import pg from 'pg'
+import fs from 'fs'
 
 const { Pool } = pg
 const _em = (e) => String(e?.message || e || '').slice(0, 500)
@@ -98,7 +99,32 @@ async function buildGraph() {
       console.log(`[SageGraph] 图谱加载完成: ${nodes.size} 节点, ${edgeCount} 边, ${Date.now() - t0}ms`)
     } catch (e) {
       _graph.error = _em(e)
-      console.error('[SageGraph] 图谱加载失败:', _graph.error)
+      console.warn('[SageGraph] PG 不可用，切换到离线快照:', _graph.error)
+      try {
+        const snap = JSON.parse(fs.readFileSync(new URL('./snapshot.json', import.meta.url), 'utf8'))
+        const nodes = new Map()
+        for (const n of snap.graph.nodes) {
+          nodes.set(n.id, { id: n.id, type: n.type, name: n.label, label: n.label, props: n.props || {} })
+        }
+        const edges = new Map()
+        for (const e of snap.graph.edges) {
+          if (!edges.has(e.source)) edges.set(e.source, [])
+          edges.get(e.source).push({
+            to: e.target,
+            type: e.type,
+            weight: e.weight || 1,
+            props: { value: e.value },
+          })
+        }
+        _graph.nodes = nodes
+        _graph.edges = edges
+        _graph.built = true
+        _graph.source = `offline snapshot (captured ${snap.generatedAt})`
+        _graph.error = null
+        console.log(`[SageGraph] 离线快照加载完成: ${nodes.size} 节点`)
+      } catch (e2) {
+        console.error('[SageGraph] 离线快照也不可用:', _em(e2))
+      }
     } finally {
       _graph.building = null
     }

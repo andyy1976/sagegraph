@@ -3,8 +3,8 @@
  * 简化版 API 路由
  */
 
-import { buildGraph, queryNodesByKeyword, queryNeighbors, getGraphStats, getGraphSubgraph } from '../core/graph-rag.js';
-import { knowledgeContext, getProcessOptions, formatForPrompt } from '../core/knowledge-context.js';
+import { buildGraph, queryNodesByKeyword, queryNeighbors, getGraphStats, getGraphSubgraph } from '../../../../core/graph-rag.js';
+import { knowledgeContext, getProcessOptions, formatForPrompt } from '../../../../core/knowledge-context.js';
 
 // 缓存构建状态
 let _graphBuilding = false;
@@ -218,7 +218,7 @@ export async function handleProcessDetail(req, res) {
       });
     }
     
-    const { buildGraph, _graph } = await import('../core/graph-rag.js');
+    const { buildGraph, _graph } = await import('../../../../core/graph-rag.js');
     await buildGraph();
     
     // 查找工序节点

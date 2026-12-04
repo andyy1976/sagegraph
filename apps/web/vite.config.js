@@ -5,6 +5,7 @@ import { resolve } from 'path'
 
 // https://vite.dev/config/
 export default defineConfig({
+  root: __dirname,
   plugins: [vue(), tailwindcss()],
   resolve: {
     alias: {
@@ -26,7 +27,8 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: resolve(__dirname, '../../dist'),
+    emptyOutDir: true,
     sourcemap: false,
     rollupOptions: {
       output: {

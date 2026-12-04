@@ -98,28 +98,20 @@ git push -u origin master
 
 ```
 sagegraph/
-├── server/
-│   ├── core/
-│   │   ├── graph-rag.js          # 图谱构建和查询
-│   │   └── knowledge-context.js  # 知识上下文服务
-│   ├── routes/
-│   │   └── api.js                # API 路由
-│   └── index.js                  # Express 服务器
-├── src/
-│   ├── views/
-│   │   ├── Home.vue              # 首页
-│   │   ├── GraphVisualizer.vue   # 图谱可视化
-│   │   └── KnowledgeExplorer.vue # 工具问答
-│   ├── components/
-│   │   └── (可选组件)
-│   ├── stores/
-│   │   └── workshop.js           # Pinia 状态管理
-│   ├── router/
-│   │   └── index.js              # Vue Router
-│   ├── assets/
-│   │   └── main.css              # 全局样式
-│   └── main.js                   # 应用入口
-├── public/                       # 静态资源
+├── core/                         # Skeleton Crew 共用骨架
+│   ├── graph-rag.js              # 图谱构建、遍历、子图抽取
+│   └── knowledge-context.js      # 参数区间与图谱知识上下文
+├── apps/
+│   ├── web/                      # App 1：Web 神秘工坊
+│   │   ├── src/                  # Vue 3 前端
+│   │   ├── server/               # Express API 与单端口托管
+│   │   ├── index.html
+│   │   └── vite.config.js
+│   └── knowledge-cli/            # App 2：命令行知识探针
+│       ├── index.mjs
+│       └── README.md
+├── docs/media/                   # 演示截图
+├── .kiro/                        # Kiro specs / steering / hooks / MCP / powers
 └── package.json                  # 项目配置
 ```
 

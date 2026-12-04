@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "scsai": {
+      "command": "node",
+      "args": ["${env:SCSAI_MCP_ENTRY}"],
+      "env": {
+        "SCSAI_MCP_API_KEY": "${env:SCSAI_MCP_API_KEY}"
+      },
+      "description": "SCSAI MCP server — 把 Aras/Innovator SOAP 工艺对象检索封装成 agent 可调用工具；仅在本地开发时启用。"
+    }
+  }
+}

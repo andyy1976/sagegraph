@@ -1,0 +1,12 @@
+{
+  "name": "build-on-save",
+  "trigger": {
+    "type": "postFileSave",
+    "filePattern": "apps/web/src/**/*.{js,vue,css}"
+  },
+  "action": {
+    "type": "command",
+    "command": "npm run build",
+    "cwd": "${workspaceRoot}"
+  }
+}
