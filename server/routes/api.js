@@ -3,8 +3,8 @@
  * 简化版 API 路由
  */
 
-import { buildGraph, queryNodesByKeyword, queryNeighbors, getGraphStats } from '../core/graph-rag.js';
-import { knowledgeContext, formatForPrompt } from '../core/knowledge-context.js';
+import { buildGraph, queryNodesByKeyword, queryNeighbors, getGraphStats, getGraphSubgraph } from '../core/graph-rag.js';
+import { knowledgeContext, getProcessOptions, formatForPrompt } from '../core/knowledge-context.js';
 
 // 缓存构建状态
 let _graphBuilding = false;
@@ -64,6 +64,22 @@ export async function handleGraphStats(req, res) {
       ok: false,
       error: e.message
     });
+  }
+}
+
+/**
+ * GET /api/graph/data - 获取用于前端展示的子图
+ * Query params:
+ *   - limit: 最多展示节点数（默认 120，上限 300）
+ *   - seed:  可选起始节点 ID（默认取连接度最高的产品节点）
+ */
+export async function handleGraphData(req, res) {
+  try {
+    const { limit, seed } = req.query;
+    const data = await getGraphSubgraph(parseInt(limit, 10) || 120, seed || null);
+    res.json({ ok: true, data });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
   }
 }
 
@@ -171,29 +187,12 @@ export async function handleNeighbors(req, res) {
 export async function handleProcessList(req, res) {
   try {
     const { limit } = req.query;
-    
-    // 简化：从图谱中提取所有工序节点
-    const { buildGraph, _graph } = await import('../core/graph-rag.js');
-    await buildGraph();
-    
-    const processes = [];
-    for (const [id, node] of _graph.nodes) {
-      if (node.type === 'process') {
-        processes.push({
-          id,
-          name: node.name,
-          label: node.label,
-          type: node.type
-        });
-      }
-    }
-    
-    processes.sort((a, b) => a.name.localeCompare(b.name));
-    
+    const processes = await getProcessOptions(parseInt(limit, 10) || 200);
     res.json({
       ok: true,
-      data: processes.slice(0, parseInt(limit) || 100),
-      count: processes.length
+      data: processes,
+      count: processes.length,
+      source: 'boss_process.kb_plm_param_instance'
     });
   } catch (e) {
     res.status(500).json({

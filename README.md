@@ -49,6 +49,29 @@ npm install
 npm run dev
 ```
 
+### 联动 BossAgents 启动（真实数据）
+
+SageGraph 直接读取 `D:/bossagents` 使用的本地 PostgreSQL（`boss_graph.graph_nodes` / `graph_edges` 与 `boss_process.kb_plm_param_instance`），不需要启动 bossagents 的 3006 服务。
+
+1. 确认 `.env` 中的 PG 配置与 `D:/bossagents/.env` 一致（`PGHOST=127.0.0.1`、`PGPORT=5432`、`PGDATABASE=scplm`、`PGUSER`、`PGPASSWORD`）。
+2. 终端 A（后端 API，端口 3000）：
+
+```bash
+cd D:/sagegraph
+npm run server
+```
+
+3. 终端 B（前端，端口 5180；5173 通常已被 bossagents 占用）：
+
+```bash
+cd D:/sagegraph
+npm run dev -- --port 5180 --strictPort
+```
+
+4. 打开 `http://127.0.0.1:5180`。Vite 已配置 `/api` 代理到 `:3000`。
+
+> 图谱首次加载约需 1–2 秒，会把 BossAgents 的万余节点载入内存；前端只展示以高连接度产品为起点的一个子图，避免 D3 卡死。
+
 ### 构建生产版本
 
 ```bash

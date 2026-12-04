@@ -33,6 +33,8 @@ console.log('  GET  /api/graph/build');
 app.get('/api/graph/build', apiRoutes.handleGraphBuild);
 console.log('  GET  /api/graph/stats');
 app.get('/api/graph/stats', apiRoutes.handleGraphStats);
+console.log('  GET  /api/graph/data');
+app.get('/api/graph/data', apiRoutes.handleGraphData);
 console.log('  GET  /api/knowledge/query');
 app.get('/api/knowledge/query', apiRoutes.handleKnowledgeQuery);
 console.log('  GET  /api/graph/nodes');

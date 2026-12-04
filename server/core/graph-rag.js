@@ -1,261 +1,244 @@
 /**
  * graph-rag.js -- 工艺知识图谱 + 图遍历/关键词检索引擎
- * 复用自 BossAgents 的 process-graph-rag.js
- * 独立版本：不依赖 BossAgents 的 plm-pg-reader
+ * 数据源：BossAgents 本地 PostgreSQL（boss_graph.graph_nodes / graph_edges）
+ * 与 BossAgents 的 process-graph-rag.js 同源，但直接读已落库的图谱，
+ * 不再依赖 public.sccapp_* 镜像表。
  */
 
-const _em = (e) => String(e?.message || e || '').slice(0, 500);
+import pg from 'pg'
 
-const _graph = { nodes: new Map(), edges: new Map(), built: false, building: null };
+const { Pool } = pg
+const _em = (e) => String(e?.message || e || '').slice(0, 500)
 
-// PostgreSQL 连接配置
-const pgConfig = {
-  host: process.env.PGHOST || 'localhost',
-  port: process.env.PGPORT || 5432,
-  database: process.env.PGDATABASE || 'boss_core',
-  user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || ''
-};
+const _graph = { nodes: new Map(), edges: new Map(), built: false, building: null, source: null, error: null }
+let _pool = null
 
-// 暂时使用模拟数据
-
-async function buildGraph() {
-  if (_graph.built) return _graph;
-  if (_graph.building) return _graph.building;
-  
-  console.log('[SageGraph] 开始构建图谱...');
-  _graph.building = (async () => {
-    try {
-      // 使用模拟数据快速演示
-      console.log('[SageGraph] 使用模拟数据...');
-      
-      // 模拟工序
-      const mockProcs = [
-        { proc_name: '车削', proc_code: 'TURNING', description: '轴类零件车削加工' },
-        { proc_name: '钻孔', proc_code: 'DRILLING', description: '孔加工' },
-        { proc_name: '铣削', proc_code: 'MILLING', description: '平面和型腔铣削' },
-        { proc_name: '磨削', proc_code: 'GRINDING', description: '精密磨削' },
-        { proc_name: '淬火', proc_code: 'QUENCHING', description: '热处理-淬火' },
-        { proc_name: '回火', proc_code: 'TEMPERING', description: '热处理-回火' }
-      ];
-      
-      mockProcs.forEach(p => {
-        const id = 'proc:' + (p.proc_code || p.proc_name);
-        _graph.nodes.set(id, { 
-          id, 
-          type: 'process', 
-          name: p.proc_name, 
-          label: p.proc_name,
-          description: p.description || p.proc_name,
-          code: p.proc_code
-        });
-        if (!_graph.edges.has(id)) _graph.edges.set(id, []);
-      });
-      
-      console.log('[SageGraph] 工序表添加完成，共', mockProcs.length, '行');
-      
-      // 模拟工序-步骤关系
-      const mockProcSteps = [
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '装夹工件', step_index: 1 },
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '粗车外圆', step_index: 2 },
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '精车外圆', step_index: 3 },
-        { proc_name: '钻孔', proc_code: 'DRILLING', step_text: '钻孔', step_index: 1 },
-        { proc_name: '铣削', proc_code: 'MILLING', step_text: '平面铣削', step_index: 1 },
-        { proc_name: '磨削', proc_code: 'GRINDING', step_text: '粗磨', step_index: 1 },
-        { proc_name: '磨削', proc_code: 'GRINDING', step_text: '精磨', step_index: 2 },
-        { proc_name: '淬火', proc_code: 'QUENCHING', step_text: '加热至850℃', step_index: 1 },
-        { proc_name: '淬火', proc_code: 'QUENCHING', step_text: '保温30分钟', step_index: 2 },
-        { proc_name: '淬火', proc_code: 'QUENCHING', step_text: '油淬', step_index: 3 },
-        { proc_name: '回火', proc_code: 'TEMPERING', step_text: '加热至200℃', step_index: 1 },
-        { proc_name: '回火', proc_code: 'TEMPERING', step_text: '保温2小时', step_index: 2 }
-      ];
-      
-      mockProcSteps.forEach(r => {
-        const procId = 'proc:' + (r.proc_code || r.proc_name);
-        const stepId = 'step:' + (r.step_index || 0) + ':' + (r.step_text || '').substring(0, 60);
-        
-        if (!_graph.nodes.has(stepId)) {
-          _graph.nodes.set(stepId, { 
-            id: stepId, 
-            type: 'step', 
-            name: r.step_text, 
-            label: (r.step_text || '').substring(0, 60),
-            index: r.step_index
-          });
-          if (!_graph.edges.has(stepId)) _graph.edges.set(stepId, []);
-        }
-        
-        if (_graph.edges.has(procId)) {
-          _graph.edges.get(procId).push({ 
-            to: stepId, 
-            type: 'contains',
-            step_index: r.step_index
-          });
-        }
-      });
-      
-      console.log('[SageGraph] 工序-步骤关系添加完成，共', mockProcSteps.length, '行');
-      
-      // 模拟参数
-      const mockParams = [
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '粗车外圆', param_name: '切削速度', param_value: '120', param_unit: 'm/min' },
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '粗车外圆', param_name: '进给量', param_value: '0.3', param_unit: 'mm/rev' },
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '精车外圆', param_name: '切削速度', param_value: '180', param_unit: 'm/min' },
-        { proc_name: '车削', proc_code: 'TURNING', step_text: '精车外圆', param_name: '进给量', param_value: '0.1', param_unit: 'mm/rev' },
-        { proc_name: '钻孔', proc_code: 'DRILLING', step_text: '钻孔', param_name: '钻头直径', param_value: '10', param_unit: 'mm' },
-        { proc_name: '钻孔', proc_code: 'DRILLING', step_text: '钻孔', param_name: '转速', param_value: '800', param_unit: 'rpm' },
-        { proc_name: '铣削', proc_code: 'MILLING', step_text: '平面铣削', param_name: '铣削宽度', param_value: '50', param_unit: 'mm' },
-        { proc_name: '铣削', proc_code: 'MILLING', step_text: '平面铣削', param_name: '铣削深度', param_value: '2', param_unit: 'mm' },
-        { proc_name: '磨削', proc_code: 'GRINDING', step_text: '粗磨', param_name: '砂轮转速', param_value: '3000', param_unit: 'rpm' },
-        { proc_name: '磨削', proc_code: 'GRINDING', step_text: '精磨', param_name: '砂轮转速', param_value: '3500', param_unit: 'rpm' },
-        { proc_name: '淬火', proc_code: 'QUENCHING', step_text: '加热至850℃', param_name: '加热温度', param_value: '850', param_unit: '℃' },
-        { proc_name: '淬火', proc_code: 'QUENCHING', step_text: '保温30分钟', param_name: '保温时间', param_value: '30', param_unit: 'min' },
-        { proc_name: '回火', proc_code: 'TEMPERING', step_text: '加热至200℃', param_name: '回火温度', param_value: '200', param_unit: '℃' }
-      ];
-      
-      mockParams.forEach(r => {
-        const procId = 'proc:' + (r.proc_code || r.proc_name);
-        const pName = r.param_name || '';
-        
-        if (pName) {
-          const paramId = 'param:' + pName;
-          
-          if (!_graph.nodes.has(paramId)) {
-            _graph.nodes.set(paramId, { 
-              id: paramId, 
-              type: 'param', 
-              name: pName, 
-              label: pName,
-              value: r.param_value,
-              unit: r.param_unit
-            });
-            if (!_graph.edges.has(paramId)) _graph.edges.set(paramId, []);
-          }
-          
-          if (_graph.edges.has(procId)) {
-            _graph.edges.get(procId).push({ 
-              to: paramId, 
-              type: 'has_param',
-              value: r.param_value,
-              unit: r.param_unit,
-              step: r.step_text
-            });
-          }
-        }
-      });
-      
-      console.log('[SageGraph] 参数添加完成，共', mockParams.length, '行');
-
-      _graph.built = true;
-      const totalEdges = [..._graph.edges.values()].reduce((s, e) => s + e.length, 0);
-      console.log(`[SageGraph] 图谱构建完成: ${_graph.nodes.size} 节点, ${totalEdges} 边`);
-      
-    } catch (e) {
-      console.error('[SageGraph] 构建失败:', _em(e));
-      console.error(e.stack);
-    } finally {
-      _graph.building = null;
-    }
-  })();
-
-  return _graph.building;
+// dotenv 在 server/index.js 模块体中才加载，所以连接池必须惰性创建
+function getPool() {
+  if (!_pool) {
+    _pool = new Pool({
+      host: process.env.PGHOST || '127.0.0.1',
+      port: parseInt(process.env.PGPORT || '5432', 10),
+      database: process.env.PGDATABASE || 'scplm',
+      user: process.env.PGUSER || 'postgres',
+      password: process.env.PGPASSWORD || '',
+      max: parseInt(process.env.PG_BOSS_POOL_MAX || '4', 10),
+      idleTimeoutMillis: 30000,
+    })
+  }
+  return _pool
 }
 
-// 图查询 API
+function parseProps(v) {
+  if (!v) return {}
+  if (typeof v === 'object') return v
+  try { return JSON.parse(v) || {} } catch { return {} }
+}
+
+/** 从 BossAgents PG 的 boss_graph 加载全量图谱 */
+async function buildGraph() {
+  if (_graph.built) return _graph
+  if (_graph.building) return _graph.building
+
+  console.log('[SageGraph] 从 BossAgents PG 加载工艺知识图谱...')
+  _graph.building = (async () => {
+    try {
+      const pool = getPool()
+      const t0 = Date.now()
+      const [nodeRes, edgeRes] = await Promise.all([
+        pool.query(`
+          SELECT node_id, kind, label, props_json
+          FROM boss_graph.graph_nodes
+          ORDER BY node_id
+          LIMIT 50000
+        `),
+        pool.query(`
+          SELECT src, dst, rel, weight, props_json
+          FROM boss_graph.graph_edges
+          ORDER BY src, dst
+          LIMIT 200000
+        `),
+      ])
+
+      const nodes = new Map()
+      for (const r of nodeRes.rows) {
+        const id = String(r.node_id)
+        nodes.set(id, {
+          id,
+          type: r.kind || 'unknown',
+          name: r.label || id,
+          label: r.label || id,
+          props: parseProps(r.props_json),
+        })
+      }
+
+      const edges = new Map()
+      let edgeCount = 0
+      for (const r of edgeRes.rows) {
+        const src = String(r.src)
+        const dst = String(r.dst)
+        if (!nodes.has(dst)) {
+          nodes.set(dst, { id: dst, type: 'unknown', name: dst, label: dst, props: {} })
+        }
+        if (!edges.has(src)) edges.set(src, [])
+        edges.get(src).push({
+          to: dst,
+          type: r.rel || 'related',
+          weight: Number(r.weight) || 1,
+          props: parseProps(r.props_json),
+        })
+        edgeCount += 1
+      }
+
+      _graph.nodes = nodes
+      _graph.edges = edges
+      _graph.built = true
+      _graph.source = 'boss_graph (BossAgents PostgreSQL)'
+      _graph.error = null
+      console.log(`[SageGraph] 图谱加载完成: ${nodes.size} 节点, ${edgeCount} 边, ${Date.now() - t0}ms`)
+    } catch (e) {
+      _graph.error = _em(e)
+      console.error('[SageGraph] 图谱加载失败:', _graph.error)
+    } finally {
+      _graph.building = null
+    }
+    return _graph
+  })()
+
+  return _graph.building
+}
+
+async function ensureGraph() {
+  if (!_graph.built) await buildGraph()
+  return _graph
+}
+
 async function queryNodesByKeyword(keyword, limit = 20) {
-  if (!_graph.built && !process.env.SAGEGRAPH_SKIP_BUILD) {
-    await buildGraph();
-  }
-  
-  const results = [];
-  const lowerKeyword = keyword.toLowerCase();
-  
-  for (const [id, node] of _graph.nodes) {
-    if (node.label.toLowerCase().includes(lowerKeyword) || 
-        node.name?.toLowerCase().includes(lowerKeyword)) {
-      results.push(node);
-      if (results.length >= limit) break;
+  const graph = await ensureGraph()
+  const lower = String(keyword || '').toLowerCase()
+  const results = []
+  for (const node of graph.nodes.values()) {
+    if (String(node.label).toLowerCase().includes(lower) || String(node.id).toLowerCase().includes(lower)) {
+      results.push(node)
+      if (results.length >= limit) break
     }
   }
-  
-  return results;
+  return results
 }
 
 async function queryNeighbors(nodeId, limit = 50) {
-  if (!_graph.built && !process.env.SAGEGRAPH_SKIP_BUILD) {
-    await buildGraph();
-  }
-  
-  const neighbors = [];
-  const edges = _graph.edges.get(nodeId) || [];
-  
-  for (let i = 0; i < Math.min(edges.length, limit); i++) {
-    const edge = edges[i];
-    const targetNode = _graph.nodes.get(edge.to);
-    if (targetNode) {
-      neighbors.push({
-        ...targetNode,
-        relation: edge.type,
-        weight: edge.weight || 1
-      });
+  const graph = await ensureGraph()
+  const neighbors = []
+  for (const edge of (graph.edges.get(nodeId) || []).slice(0, limit)) {
+    const target = graph.nodes.get(edge.to)
+    if (target) {
+      neighbors.push({ ...target, relation: edge.type, weight: edge.weight, props: edge.props })
     }
   }
-  
-  return neighbors;
+  return neighbors
 }
 
 async function findPath(srcId, dstId, maxDepth = 3) {
-  if (!_graph.built && !process.env.SAGEGRAPH_SKIP_BUILD) {
-    await buildGraph();
-  }
-  
-  // 简单的 BFS 路径查找
-  const visited = new Set([srcId]);
-  const queue = [{ node: srcId, path: [srcId] }];
-  
-  while (queue.length > 0) {
-    const { node, path } = queue.shift();
-    
-    if (node === dstId) {
-      return path;
-    }
-    
-    if (path.length >= maxDepth) continue;
-    
-    const neighbors = _graph.edges.get(node) || [];
-    for (const edge of neighbors) {
+  const graph = await ensureGraph()
+  const visited = new Set([srcId])
+  const queue = [{ node: srcId, path: [srcId] }]
+  while (queue.length) {
+    const { node, path } = queue.shift()
+    if (node === dstId) return path
+    if (path.length >= maxDepth) continue
+    for (const edge of graph.edges.get(node) || []) {
       if (!visited.has(edge.to)) {
-        visited.add(edge.to);
-        queue.push({ node: edge.to, path: [...path, edge.to] });
+        visited.add(edge.to)
+        queue.push({ node: edge.to, path: [...path, edge.to] })
       }
     }
   }
-  
-  return null; // 无路径
+  return null
+}
+
+/**
+ * 取用于前端展示的子图：默认从连接度最高的产品出发，
+ * 沿 product -> process -> param 边做 BFS，避免把上万节点塞进 D3。
+ */
+async function getGraphSubgraph(limit = 120, seedId = null) {
+  const graph = await ensureGraph()
+  const maxNodes = Math.min(Math.max(parseInt(limit, 10) || 120, 20), 300)
+
+  let seed = seedId && graph.nodes.has(seedId) ? seedId : null
+  if (!seed) {
+    let bestCount = 0
+    for (const [id, list] of graph.edges) {
+      if (id.startsWith('product:') && list.length > bestCount) {
+        seed = id
+        bestCount = list.length
+      }
+    }
+    seed = seed || graph.nodes.keys().next().value
+  }
+
+  const chosen = new Set([seed])
+  const queue = [seed]
+  while (queue.length && chosen.size < maxNodes) {
+    const id = queue.shift()
+    for (const edge of graph.edges.get(id) || []) {
+      if (!chosen.has(edge.to)) {
+        chosen.add(edge.to)
+        queue.push(edge.to)
+      }
+      if (chosen.size >= maxNodes) break
+    }
+  }
+
+  const nodes = []
+  for (const id of chosen) {
+    const n = graph.nodes.get(id)
+    nodes.push({ id: n.id, type: n.type, label: n.label, props: n.props || {} })
+  }
+
+  const edges = []
+  for (const src of chosen) {
+    for (const e of graph.edges.get(src) || []) {
+      if (!chosen.has(e.to)) continue
+      edges.push({
+        source: src,
+        target: e.to,
+        type: e.type,
+        weight: e.weight,
+        value: e.props?.value ?? null,
+      })
+    }
+  }
+
+  return {
+    nodes,
+    edges,
+    seed,
+    sampleNodes: nodes.length,
+    sampleEdges: edges.length,
+    totalNodes: graph.nodes.size,
+    totalEdges: [...graph.edges.values()].reduce((s, l) => s + l.length, 0),
+    source: graph.source,
+  }
 }
 
 async function getGraphStats() {
-  if (!_graph.built && !process.env.SAGEGRAPH_SKIP_BUILD) {
-    await buildGraph();
+  const graph = await ensureGraph()
+  const nodeTypes = {}
+  for (const node of graph.nodes.values()) {
+    nodeTypes[node.type] = (nodeTypes[node.type] || 0) + 1
   }
-  
-  const nodeTypes = {};
-  for (const node of _graph.nodes.values()) {
-    nodeTypes[node.type] = (nodeTypes[node.type] || 0) + 1;
-  }
-  
-  let totalEdges = 0;
-  for (const edges of _graph.edges.values()) {
-    totalEdges += edges.length;
-  }
-  
+  let totalEdges = 0
+  for (const list of graph.edges.values()) totalEdges += list.length
+
   return {
-    totalNodes: _graph.nodes.size,
+    totalNodes: graph.nodes.size,
     totalEdges,
     nodeTypes,
-    built: _graph.built,
-    building: _graph.building !== null
-  };
+    built: graph.built,
+    building: graph.building !== null,
+    source: graph.source,
+    error: graph.error,
+  }
 }
 
 export {
@@ -263,6 +246,7 @@ export {
   queryNodesByKeyword,
   queryNeighbors,
   findPath,
+  getGraphSubgraph,
   getGraphStats,
-  _graph
-};
+  _graph,
+}

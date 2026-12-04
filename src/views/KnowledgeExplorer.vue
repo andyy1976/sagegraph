@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useWorkshopStore } from '../stores/workshop'
 
 const workshop = useWorkshopStore()
@@ -11,8 +11,15 @@ const selectedMaterial = ref('all')
 const results = ref([])
 const loading = ref(false)
 
-// 工序列表
-const processes = ref(['车削', '钻孔', '铣削', '磨削', '淬火', '回火'])
+// 工序列表（来自 BossAgents 真实参数表）
+const processes = ref([])
+const source = ref('')
+
+onMounted(async () => {
+  processes.value = await workshop.loadProcesses(200)
+})
+
+const graphSource = computed(() => source.value || workshop.dataSource)
 
 // 材料组
 const materials = ref(['45钢', '合金钢', '不锈钢', '铝合金', '钛合金', '所有材料'])
@@ -35,6 +42,7 @@ async function queryKnowledge() {
     }
     
     const kc = await workshop.queryKnowledge(opts)
+    source.value = (kc.source || []).join(' · ')
     
     // 处理结果
     const processedResults = []
@@ -112,24 +120,6 @@ function closeResults() {
     <!-- 搜索区域 -->
     <div class="p-6 max-w-4xl mx-auto w-full">
       <div class="bg-[#1a0a2e]/50 backdrop-blur-sm rounded-2xl p-8 border border-[#e0aaff]/30">
-        <!-- 知识卡片 -->
-        <div v-for="(note, index) in workshop.graphStats?.knowledgeNotes || []" :key="index" class="bg-gradient-to-r from-[#2d1b4e]/80 to-[#1a0a2e]/80 rounded-xl p-6 mb-4 border-l-4 border-[#e0aaff]">
-          <h3 class="text-xl font-bold text-[#e0aaff] mb-3">
-            <span class="text-[#ffd700]">📜</span> {{ note.proc }} 历史参数区间
-          </h3>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div v-for="(param, pIndex) in note.historyParams.slice(0, 4)" :key="pIndex" class="bg-[#1a0a2e]/50 rounded-lg p-4">
-              <p class="text-sm text-[#a0a0a0] mb-2">{{ param.param }} {{ param.unit }}</p>
-              <p class="text-lg font-mono text-[#ffd700]">
-                {{ param.min }} ~ {{ param.p25 }} ~ {{ param.median }} ~ {{ param.p75 }} ~ {{ param.max }}
-              </p>
-              <p class="text-xs text-[#a0a0a0] mt-2">
-                样本: {{ param.samples }} | 材料: {{ param.material_group }}
-              </p>
-            </div>
-          </div>
-        </div>
-        
         <!-- 搜索表单 -->
         <div class="space-y-4 mt-6">
           <div>
@@ -150,7 +140,7 @@ function closeResults() {
                 class="w-full bg-[#1a0a2e] border border-[#e0aaff]/50 rounded-lg px-4 py-3 text-[#e0e0e0] focus:outline-none focus:border-[#ffd700] transition-colors"
               >
                 <option value="">所有工序</option>
-                <option v-for="proc in processes" :key="proc" :value="proc">{{ proc }}</option>
+                <option v-for="proc in processes" :key="proc.id" :value="proc.name">{{ proc.name }}</option>
               </select>
             </div>
             
@@ -213,7 +203,7 @@ function closeResults() {
         <!-- 提示 -->
         <div v-if="!loading && !results.length" class="text-center mt-8 text-[#a0a0a0]">
           <p>✨ 输入关键词或选择工序，巫师将为您查找相关知识</p>
-          <p class="text-sm mt-2">数据来自知识图谱聚合的真实历史数据</p>
+          <p class="text-sm mt-2">数据源：{{ graphSource || 'BossAgents 工艺参数实例表 + 知识图谱' }}</p>
         </div>
       </div>
     </div>
