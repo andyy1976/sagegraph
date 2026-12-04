@@ -1,0 +1,54 @@
+# index.html
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/assets/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SageGraph - 神秘工坊</title>
+    <meta name="description" content="SageGraph - 国际化工艺知识图谱智能体" />
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      
+      body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: radial-gradient(circle at top left, #2d1b4e 0%, #0f0518 100%);
+        min-height: 100vh;
+        color: #e0e0e0;
+      }
+      
+      #app {
+        min-height: 100vh;
+      }
+      
+      .loading {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        font-size: 1.5rem;
+        color: #ffd700;
+      }
+      
+      .loading::after {
+        content: '✨';
+        animation: sparkle 1.5s infinite;
+      }
+      
+      @keyframes sparkle {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.2); opacity: 0.8; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="loading">正在加载神秘工坊...</div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

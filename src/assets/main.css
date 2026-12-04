@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* 魔法粒子效果 */
+@keyframes sparkle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.1);
+  }
+}
+
+.animate-sparkle {
+  animation: sparkle 2s infinite;
+}
+
+/* 魔法卷轴样式 */
+.magic-scroll {
+  position: relative;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8eb 100%);
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.magic-scroll:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+}
+
+.magic-scroll::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: radial-gradient(circle at top left, rgba(255,215,0,0.1), transparent 60%);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+/* 巫师模式 */
+.wizard-mode {
+  animation: pulse-glow 2s infinite;
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(224, 170, 255, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 40px rgba(224, 170, 255, 0.6);
+  }
+}
+
+/* 加载动画 */
+.loading-spinner {
+  border: 4px solid rgba(255, 255, 255, 0.1);
+  border-top: 4px solid #ffd700;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* 按钮样式 */
+.btn-primary {
+  @apply bg-gradient-to-r from-[#ffd700] to-[#e0aaff] text-[#1a0a2e] font-bold py-2 px-6 rounded-lg hover:scale-105 transition-transform;
+}
+
+.btn-secondary {
+  @apply bg-[#2d1b4e] border border-[#e0aaff] text-[#e0e0e0] font-bold py-2 px-6 rounded-lg hover:bg-[#3d2b5e] transition-colors;
+}
